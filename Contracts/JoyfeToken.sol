@@ -24,7 +24,7 @@ contract JoyfeToken is ERC20, Ownable {
     ///@notice Se lanza si se intenta autorizar la dirección 0.
     error InvalidAddress();
 
-    ///@notice Comprobación de que la dirección que quiera mintear sea la dirección autorizada.
+    ///@notice Comprobación de que la dirección que quiere mintear sea la dirección autorizada.
     modifier isJoyfeGame() {
         if (msg.sender != joyfeGame) revert NotJoyfeGame(msg.sender);
         _;
