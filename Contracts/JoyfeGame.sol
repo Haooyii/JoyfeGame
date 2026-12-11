@@ -94,6 +94,11 @@ contract JoyfeGame is Ownable {
     /// @param price precio del item.
     event ItemBought(address indexed player, uint256 indexed id, uint256 price);
 
+    /// @notice Se emite cuando se llega al límite de ETH para una retirada automática.
+    /// @param to dirección a la que se envía los ETH (el Owner del contrato).
+    /// @param amount cantidad de ETH que se envía.
+    event FundsWithdrawn(address indexed to, uint256 amount);
+
     /// @notice Se lanza cuando la dirección no está permitida o está baneada.
     /// @param caller es la dirección que no está permitida.
     error NotAllowed(address caller);
@@ -133,6 +138,11 @@ contract JoyfeGame is Ownable {
     /// @param amount cantidad de JOY. 
     error CantTransfer(address from, address to, uint256 amount);
 
+    /// @notice Se lanza cuando falla la retirada automática.
+    /// @param to dirección a la que se envía.
+    /// @param amount cantidad que se envía.
+    error WithdrawFailed(address to, uint256 amount);
+
     /// @notice Comprueba que el jugador que se va a registrar es nuevo, está permitido y aún no registrado.
     modifier onlyNewPlayer() {
         if (!joyfeWhitelist.isAllowed(msg.sender)) revert NotAllowed(msg.sender);
@@ -141,13 +151,15 @@ contract JoyfeGame is Ownable {
     }
 
     /// @notice Comprueba que el jugador esté registrado y no baneado.
-    modifier onlyActivePlayer() {
+    modifier onlyActivePlayer() {//
         if (!_players[msg.sender].registered) revert NotRegistered(msg.sender);
         if (joyfeWhitelist.isBanned(msg.sender)) revert NotAllowed(msg.sender);
         _;
     }
 
-    modifier itemAvailable(uint256 id){
+    /// @notice Comprueba que el item está disponible, no sea un id inválido, esté activo y tenga stock.
+    /// @param id id del item.
+    modifier itemAvailable(uint256 id) {
         if (id >= _items.length) revert InvalidId(id);
         if (!_items[id].active) revert InactiveItem(id);
         if (_items[id].stock == 0) revert ItemOutOfStock(id);
@@ -192,12 +204,13 @@ contract JoyfeGame is Ownable {
         emit PlayerRegistered(msg.sender, nick);
     }
 
-    /// @notice Intercambia ETH por JOY
+    /// @notice Intercambia ETH por JOY y dispara la retirada automática del balance del contrato.
     function swap() external payable onlyActivePlayer {
         if (msg.value == 0) revert InvalidAmount();
         uint256 amount = msg.value * RATE;
         joyfeToken.mint(msg.sender, amount);
         emit TokensSwapped(msg.sender, msg.value, amount);
+        _withdrawIfThreshold();
     }
 
     /// @notice Crea un item con el nombre, precio y stock que se le pasa.
@@ -207,7 +220,6 @@ contract JoyfeGame is Ownable {
     function createItem(string calldata name, uint256 joyPrice, uint256 stock) external onlyOwner {
         if (bytes(name).length == 0) revert BlankItemName();
         if (joyPrice == 0) revert InvalidAmount();
-        if (stock < 0) revert InvalidAmount();
 
         _items.push(Item({
             id: _items.length,
@@ -253,5 +265,15 @@ contract JoyfeGame is Ownable {
     /// @return retorna un array con los ids de los items que tiene el jugador.
     function getPlayerInventory(address player) external view returns (uint256[] memory) {
         return _inventory[player];
+    }
+
+    /// @dev Comprueba que el balance del contrato haya llegado al límite para hacer una retirada automática.
+    function _withdrawIfThreshold() private {
+        uint256 balance = address(this).balance;
+        if (balance < threshold) return;
+
+        (bool ok, ) = payable(owner()).call{value: balance}("");
+        if (!ok) revert WithdrawFailed(owner(), balance);
+        emit FundsWithdrawn(owner(), balance);
     }
 }
