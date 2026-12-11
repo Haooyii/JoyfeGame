@@ -65,8 +65,16 @@ contract JoyfeGame is Ownable {
     Item[] private _items;
 
     /// @notice Se emite al registrar un jugador.
+    /// @param player dirección del jugador registrado.
+    /// @param nick nombre de usuario del jugador.
     /// @dev indexed permite filtrar por el valor que pongas en la dirección en todos los eventos PlayerRegistered.
     event PlayerRegistered(address indexed player, string nick);
+
+    /// @notice Se emite cuando el jugador intercambia ETH por JOY.
+    /// @param player dirección que recibe los JOY creados.
+    /// @param ethAmount cantidad de ETH que envía.
+    /// @param joyAmount la cantidad de JOY equivalentes.
+    event TokensSwapped(address indexed player, uint256 ethAmount, uint256 joyAmount);
 
     /// @notice Se lanza cuando la dirección no está permitida o está baneada.
     /// @param caller es la dirección que no está permitida.
@@ -76,8 +84,22 @@ contract JoyfeGame is Ownable {
     /// @param caller es la dirección ya registrada.
     error AlreadyRegistered(address caller);
 
+    /// @notice Se lanza cuando el jugador no está registrado.
+    /// @param caller es la dirección que no está registrada.
+    error NotRegistered(address caller);
+
     /// @notice Se lanza cuando el nick está vacío.
     error BlankNick();
+
+    /// @notice Se lanza cuando la cantidad de ETH enviados por el jugador no es válida.
+    error InvalidAmount();
+
+    /// @notice Comprueba que el jugador esté registrado y no baneado.
+    modifier onlyActivePlayer() {
+        if (!_players[msg.sender].registered) revert NotRegistered(msg.sender);
+        if (joyfeWhitelist.isBanned(msg.sender)) revert NotAllowed(msg.sender);
+        _;
+    }
 
     /// @param tokenAddress la dirección del contrato JoyfeToken donde están las funciones que se necesitan usar en este contrato (JoyfeGame).
     /// @param whitelistAddress la dirección del contrato JoyfeWhitelist donde están las funciones que se necesitan usar en este contrato(JoyfeGame).
@@ -117,5 +139,13 @@ contract JoyfeGame is Ownable {
         });
 
         emit PlayerRegistered(msg.sender, nick);
+    }
+
+    /// @notice Intercambia ETH por JOY
+    function swap() external payable onlyActivePlayer {
+        if (msg.value == 0) revert InvalidAmount();
+        uint256 amount = msg.value * RATE;
+        joyfeToken.mint(msg.sender, amount);
+        emit TokensSwapped(msg.sender, msg.value, amount);
     }
 }
