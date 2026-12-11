@@ -88,6 +88,12 @@ contract JoyfeGame is Ownable {
     /// @param active estado del item, true o false.
     event ItemActiveChanged(uint256 indexed id, bool active);
 
+    /// @notice Se emite al realizar la compra de un item.
+    /// @param player dirección del jugador que compra el item.
+    /// @param id id del item que se ha comprado.
+    /// @param price precio del item.
+    event ItemBought(address indexed player, uint256 indexed id, uint256 price);
+
     /// @notice Se lanza cuando la dirección no está permitida o está baneada.
     /// @param caller es la dirección que no está permitida.
     error NotAllowed(address caller);
@@ -113,6 +119,20 @@ contract JoyfeGame is Ownable {
     /// @param id id inválido.
     error InvalidId(uint256 id);
 
+    /// @notice Se lanza cuando el item no está activo.
+    /// @param id id del item.
+    error InactiveItem(uint256 id);
+    
+    /// @notice Se lanza cuando no hay stock del item.
+    /// @param id id del item.
+    error ItemOutOfStock(uint256 id);
+    
+    /// @notice Se lanza cuando no se ha podido completar la transferencia.
+    /// @param from dirección de quien envía los tokens JOY.
+    /// @param to dirección del que recibe los JOY.
+    /// @param amount cantidad de JOY. 
+    error CantTransfer(address from, address to, uint256 amount);
+
     /// @notice Comprueba que el jugador que se va a registrar es nuevo, está permitido y aún no registrado.
     modifier onlyNewPlayer() {
         if (!joyfeWhitelist.isAllowed(msg.sender)) revert NotAllowed(msg.sender);
@@ -124,6 +144,13 @@ contract JoyfeGame is Ownable {
     modifier onlyActivePlayer() {
         if (!_players[msg.sender].registered) revert NotRegistered(msg.sender);
         if (joyfeWhitelist.isBanned(msg.sender)) revert NotAllowed(msg.sender);
+        _;
+    }
+
+    modifier itemAvailable(uint256 id){
+        if (id >= _items.length) revert InvalidId(id);
+        if (!_items[id].active) revert InactiveItem(id);
+        if (_items[id].stock == 0) revert ItemOutOfStock(id);
         _;
     }
 
@@ -180,6 +207,7 @@ contract JoyfeGame is Ownable {
     function createItem(string calldata name, uint256 joyPrice, uint256 stock) external onlyOwner {
         if (bytes(name).length == 0) revert BlankItemName();
         if (joyPrice == 0) revert InvalidAmount();
+        if (stock < 0) revert InvalidAmount();
 
         _items.push(Item({
             id: _items.length,
@@ -200,5 +228,30 @@ contract JoyfeGame is Ownable {
 
         _items[id].active = active;
         emit ItemActiveChanged(id, active);
+    }
+
+    /// @notice Comprar un item.
+    /// @param id id del item que se va a comprar.
+    function buyItem(uint256 id) external onlyActivePlayer itemAvailable(id) {
+        Item storage item = _items[id];
+        if (!joyfeToken.transferFrom(msg.sender, address(this), item.price)) revert CantTransfer(msg.sender, address(this), item.price);
+        item.stock -= 1;
+        _inventory[msg.sender].push(id);
+        _players[msg.sender].itemsCount += 1;
+        emit ItemBought(msg.sender, id, item.price);
+    }
+
+    /// @notice Ver la información de un jugador.
+    /// @param player dirección del jugador.
+    /// @return retorna el struct de un jugador, si no está registrado, devuelve un struct vacío.
+    function getPlayer(address player) external view returns (Player memory) {
+        return _players[player];
+    }
+
+    /// @notice Ver el inventario de un jugador.
+    /// @param player dirección del jugador.
+    /// @return retorna un array con los ids de los items que tiene el jugador.
+    function getPlayerInventory(address player) external view returns (uint256[] memory) {
+        return _inventory[player];
     }
 }
