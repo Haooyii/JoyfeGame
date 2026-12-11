@@ -153,7 +153,7 @@ contract JoyfeGame is Ownable {
     /// @notice Se lanza cuando te auto regalas un item.
     /// @param from dirección que envía el item
     /// @param receiver dirección que recibe el item.
-    error SelfGit(address from, address receiver);
+    error SelfGift(address from, address receiver);
 
     /// @notice Comprueba que el jugador que se va a registrar es nuevo, está permitido y aún no registrado.
     modifier onlyNewPlayer() {
@@ -179,7 +179,7 @@ contract JoyfeGame is Ownable {
     }
 
     /// @notice Comprueba que el jugador al que se va a regalar un item, esté registrado y no baneado.
-    modifier onlyActiveReceiver(address receiverPlayer) {//
+    modifier onlyActiveReceiver(address receiverPlayer) {
         if (!_players[receiverPlayer].registered) revert NotRegistered(receiverPlayer);
         if (joyfeWhitelist.isBanned(receiverPlayer)) revert NotAllowed(receiverPlayer);
         _;
@@ -286,16 +286,6 @@ contract JoyfeGame is Ownable {
         return _inventory[player];
     }
 
-    /// @dev Comprueba que el balance del contrato haya llegado al límite para hacer una retirada automática.
-    function _withdrawIfThreshold() private {
-        uint256 balance = address(this).balance;
-        if (balance < threshold) return;
-
-        (bool ok, ) = payable(owner()).call{value: balance}("");
-        if (!ok) revert WithdrawFailed(owner(), balance);
-        emit FundsWithdrawn(owner(), balance);
-    }
-
     /// @notice Regalar un item a otro jugador.
     /// @param to dirección de quien recibe el item.
     /// @param id id del item.
@@ -307,6 +297,15 @@ contract JoyfeGame is Ownable {
         _inventory[to].push(id);
         _players[to].itemsCount += 1;
         emit ItemGifted(msg.sender, to, id, item.price);
-    
     }
 }
+
+    /// @dev Comprueba que el balance del contrato haya llegado al límite para hacer una retirada automática.
+    function _withdrawIfThreshold() private {
+        uint256 balance = address(this).balance;
+        if (balance < threshold) return;
+
+        (bool ok, ) = payable(owner()).call{value: balance}("");
+        if (!ok) revert WithdrawFailed(owner(), balance);
+        emit FundsWithdrawn(owner(), balance);
+    }
