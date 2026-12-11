@@ -64,6 +64,21 @@ contract JoyfeGame is Ownable {
     /// @dev catálogo de items, la posición es el id.
     Item[] private _items;
 
+    /// @notice Se emite al registrar un jugador.
+    /// @dev indexed permite filtrar por el valor que pongas en la dirección en todos los eventos PlayerRegistered.
+    event PlayerRegistered(address indexed player, string nick);
+
+    /// @notice Se lanza cuando la dirección no está permitida o está baneada.
+    /// @param caller es la dirección que no está permitida.
+    error NotAllowed(address caller);
+
+    /// @notice Se lanza cuando el jugador ya está registrado.
+    /// @param caller es la dirección ya registrada.
+    error AlreadyRegistered(address caller);
+
+    /// @notice Se lanza cuando el nick está vacío.
+    error BlankNick();
+
     /// @param tokenAddress la dirección del contrato JoyfeToken donde están las funciones que se necesitan usar en este contrato (JoyfeGame).
     /// @param whitelistAddress la dirección del contrato JoyfeWhitelist donde están las funciones que se necesitan usar en este contrato(JoyfeGame).
     /// @param thresholdWei se hace una retirada automática al llegar a esta cantidad en wei en el contrato.
@@ -75,15 +90,32 @@ contract JoyfeGame is Ownable {
         threshold = thresholdWei;
     }
 
-    /// @notice Si eres el Owner, permitir una dirección (Player).
+    /// @notice Permite al Owner permitir un jugador.
     /// @param account dirección que quieres permitir.
     function allowPlayer(address account) external onlyOwner {
         joyfeWhitelist.allowAddress(account);
     }
 
-    /// @notice Si eres el Owner, banear una dirección (Player).
-    /// @param account dirección que quieres baner.
+    /// @notice Permite al Owner banear un jugador.
+    /// @param account dirección que quieres banear.
     function banPlayer(address account) external onlyOwner {
         joyfeWhitelist.banAddress(account);
+    }
+    
+    /// @notice Registra la dirección que lo llama como jugador. Esta debe estar permitida, no registrada y su nick no puede estar vacío.
+    /// @param nick nombre de usuario del jugador.
+    function register(string calldata nick) external {
+        if (!joyfeWhitelist.isAllowed(msg.sender)) revert NotAllowed(msg.sender);
+        if (_players[msg.sender].registered) revert AlreadyRegistered(msg.sender);
+        if (bytes(nick).length == 0) revert BlankNick();
+
+        _players[msg.sender] = Player({
+            nick: nick,
+            registeredAt: block.timestamp,
+            itemsCount: 0,
+            registered: true
+        });
+
+        emit PlayerRegistered(msg.sender, nick);
     }
 }
