@@ -74,4 +74,16 @@ contract JoyfeGame is Ownable {
         joyfeWhitelist = IJoyfeWhitelist(whitelistAddress);
         threshold = thresholdWei;
     }
+
+    /// @notice Si eres el Owner, permitir una dirección (Player).
+    /// @param account dirección que quieres permitir.
+    function allowPlayer(address account) external onlyOwner {
+        joyfeWhitelist.allowAddress(account);
+    }
+
+    /// @notice Si eres el Owner, banear una dirección (Player).
+    /// @param account dirección que quieres baner.
+    function banPlayer(address account) external onlyOwner {
+        joyfeWhitelist.banAddress(account);
+    }
 }
