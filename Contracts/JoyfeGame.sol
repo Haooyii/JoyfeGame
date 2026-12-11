@@ -76,6 +76,18 @@ contract JoyfeGame is Ownable {
     /// @param joyAmount la cantidad de JOY equivalentes.
     event TokensSwapped(address indexed player, uint256 ethAmount, uint256 joyAmount);
 
+    /// @notice Se emite cuando se crea un item.
+    /// @param id el id del item.
+    /// @param name nombre del item.
+    /// @param price precio en JOY.
+    /// @param stock que cantidades hay del item.
+    event ItemCreated(uint256 indexed id, string name, uint256 price, uint256 stock);
+
+    /// @notice Se emite cuando cambia el estado de un item.
+    /// @param id id del item.
+    /// @param active estado del item, true o false.
+    event ItemActiveChanged(uint256 indexed id, bool active);
+
     /// @notice Se lanza cuando la dirección no está permitida o está baneada.
     /// @param caller es la dirección que no está permitida.
     error NotAllowed(address caller);
@@ -89,10 +101,24 @@ contract JoyfeGame is Ownable {
     error NotRegistered(address caller);
 
     /// @notice Se lanza cuando el nick está vacío.
-    error BlankNick();
+    error BlankPlayerNick();
 
-    /// @notice Se lanza cuando la cantidad de ETH enviados por el jugador no es válida.
+    /// @notice Se lanza cuando el nombre del item está vacío.
+    error BlankItemName();
+
+    /// @notice Se lanza cuando la cantidad de ETH enviados por el jugador o el precio JOY de un item es inválido.
     error InvalidAmount();
+
+    /// @notice Se lanza cuando el id no es válido.
+    /// @param id id inválido.
+    error InvalidId(uint256 id);
+
+    /// @notice Comprueba que el jugador que se va a registrar es nuevo, está permitido y aún no registrado.
+    modifier onlyNewPlayer() {
+        if (!joyfeWhitelist.isAllowed(msg.sender)) revert NotAllowed(msg.sender);
+        if (_players[msg.sender].registered) revert AlreadyRegistered(msg.sender);
+        _;
+    }
 
     /// @notice Comprueba que el jugador esté registrado y no baneado.
     modifier onlyActivePlayer() {
@@ -123,13 +149,11 @@ contract JoyfeGame is Ownable {
     function banPlayer(address account) external onlyOwner {
         joyfeWhitelist.banAddress(account);
     }
-    
+
     /// @notice Registra la dirección que lo llama como jugador. Esta debe estar permitida, no registrada y su nick no puede estar vacío.
     /// @param nick nombre de usuario del jugador.
-    function register(string calldata nick) external {
-        if (!joyfeWhitelist.isAllowed(msg.sender)) revert NotAllowed(msg.sender);
-        if (_players[msg.sender].registered) revert AlreadyRegistered(msg.sender);
-        if (bytes(nick).length == 0) revert BlankNick();
+    function register(string calldata nick) external onlyNewPlayer {
+        if (bytes(nick).length == 0) revert BlankPlayerNick();
 
         _players[msg.sender] = Player({
             nick: nick,
@@ -147,5 +171,34 @@ contract JoyfeGame is Ownable {
         uint256 amount = msg.value * RATE;
         joyfeToken.mint(msg.sender, amount);
         emit TokensSwapped(msg.sender, msg.value, amount);
+    }
+
+    /// @notice Crea un item con el nombre, precio y stock que se le pasa.
+    /// @param name nombre del item.
+    /// @param joyPrice precio en JOY del item.
+    /// @param stock que cantidad va a haber de ese item.
+    function createItem(string calldata name, uint256 joyPrice, uint256 stock) external onlyOwner {
+        if (bytes(name).length == 0) revert BlankItemName();
+        if (joyPrice == 0) revert InvalidAmount();
+
+        _items.push(Item({
+            id: _items.length,
+            name: name,
+            price: joyPrice,
+            stock: stock,
+            active: true
+        }));
+
+        emit ItemCreated(_items.length - 1, name, joyPrice, stock);
+    }
+
+    /// @notice Cambia el estado de un item, true o false.
+    /// @param id id del item que se quiere cambiar.
+    /// @param active estado del item, true o false (activo o inactivo).
+    function setItemActive(uint256 id, bool active) external onlyOwner {
+        if (id >= _items.length) revert InvalidId(id);
+
+        _items[id].active = active;
+        emit ItemActiveChanged(id, active);
     }
 }
