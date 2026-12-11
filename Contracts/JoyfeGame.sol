@@ -298,7 +298,6 @@ contract JoyfeGame is Ownable {
         _players[to].itemsCount += 1;
         emit ItemGifted(msg.sender, to, id, item.price);
     }
-}
 
     /// @dev Comprueba que el balance del contrato haya llegado al límite para hacer una retirada automática.
     function _withdrawIfThreshold() private {
@@ -309,3 +308,4 @@ contract JoyfeGame is Ownable {
         if (!ok) revert WithdrawFailed(owner(), balance);
         emit FundsWithdrawn(owner(), balance);
     }
+}
