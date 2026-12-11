@@ -99,6 +99,13 @@ contract JoyfeGame is Ownable {
     /// @param amount cantidad de ETH que se envía.
     event FundsWithdrawn(address indexed to, uint256 amount);
 
+    /// @notice Se emite cuando un jugador regala a otro un item.
+    /// @param from dirección de quien lo regala.
+    /// @param to dirección de quien recibe el item.
+    /// @param itemId id del item.
+    /// @param price precio del item.
+    event ItemGifted(address indexed from, address indexed to, uint256 itemId, uint256 price);
+
     /// @notice Se lanza cuando la dirección no está permitida o está baneada.
     /// @param caller es la dirección que no está permitida.
     error NotAllowed(address caller);
@@ -143,6 +150,11 @@ contract JoyfeGame is Ownable {
     /// @param amount cantidad que se envía.
     error WithdrawFailed(address to, uint256 amount);
 
+    /// @notice Se lanza cuando te auto regalas un item.
+    /// @param from dirección que envía el item
+    /// @param receiver dirección que recibe el item.
+    error SelfGit(address from, address receiver);
+
     /// @notice Comprueba que el jugador que se va a registrar es nuevo, está permitido y aún no registrado.
     modifier onlyNewPlayer() {
         if (!joyfeWhitelist.isAllowed(msg.sender)) revert NotAllowed(msg.sender);
@@ -151,7 +163,7 @@ contract JoyfeGame is Ownable {
     }
 
     /// @notice Comprueba que el jugador esté registrado y no baneado.
-    modifier onlyActivePlayer() {//
+    modifier onlyActivePlayer() {
         if (!_players[msg.sender].registered) revert NotRegistered(msg.sender);
         if (joyfeWhitelist.isBanned(msg.sender)) revert NotAllowed(msg.sender);
         _;
@@ -163,6 +175,13 @@ contract JoyfeGame is Ownable {
         if (id >= _items.length) revert InvalidId(id);
         if (!_items[id].active) revert InactiveItem(id);
         if (_items[id].stock == 0) revert ItemOutOfStock(id);
+        _;
+    }
+
+    /// @notice Comprueba que el jugador al que se va a regalar un item, esté registrado y no baneado.
+    modifier onlyActiveReceiver(address receiverPlayer) {//
+        if (!_players[receiverPlayer].registered) revert NotRegistered(receiverPlayer);
+        if (joyfeWhitelist.isBanned(receiverPlayer)) revert NotAllowed(receiverPlayer);
         _;
     }
 
@@ -275,5 +294,19 @@ contract JoyfeGame is Ownable {
         (bool ok, ) = payable(owner()).call{value: balance}("");
         if (!ok) revert WithdrawFailed(owner(), balance);
         emit FundsWithdrawn(owner(), balance);
+    }
+
+    /// @notice Regalar un item a otro jugador.
+    /// @param to dirección de quien recibe el item.
+    /// @param id id del item.
+    function giftItem(address to, uint256 id) external onlyActivePlayer itemAvailable(id) onlyActiveReceiver(to) {
+        if (to == msg.sender) revert SelfGift(msg.sender, to);
+        Item storage item = _items[id];
+        if (!joyfeToken.transferFrom(msg.sender, address(this), item.price)) revert CantTransfer(msg.sender, address(this), item.price);
+        item.stock -= 1;
+        _inventory[to].push(id);
+        _players[to].itemsCount += 1;
+        emit ItemGifted(msg.sender, to, id, item.price);
+    
     }
 }
